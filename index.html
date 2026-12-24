@@ -4,7 +4,7 @@
   <base target="_top">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Stock Opname Purwosari by ln</title>
+  <title>Stock Opname by LN</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -117,8 +117,8 @@
         <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-700 text-white flex items-center justify-center text-2xl shadow-lg mb-3">
           <i class="fa-solid fa-scale-balanced"></i>
         </div>
-        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Stock Opname By WEB</h1>
-        <p class="text-xs font-semibold text-sky-700 uppercase tracking-widest mt-0.5">Material By Google Spreadsheet</p>
+        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Stock Opname By GS</h1>
+        <p class="text-xs font-semibold text-sky-700 uppercase tracking-widest mt-0.5">Google Spreadsheet</p>
       </div>
 
       <form id="loginForm" class="space-y-4">
@@ -254,6 +254,21 @@
               <span id="exportBatchNoticeText"></span>
             </div>
             <div class="flex items-center gap-1.5">
+              <div class="relative" id="colPickerWrapper">
+                <button type="button" onclick="toggleColPicker(event)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1">
+                  <i class="fa-solid fa-table-columns text-sky-600"></i> Kolom
+                </button>
+                <div id="colPickerMenu" class="hidden fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:translate-x-0 sm:translate-y-0 sm:mt-1.5 w-[min(18rem,calc(100vw-1.5rem))] sm:w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2.5 z-50 space-y-1.5">
+                  <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                    <span class="text-[11px] font-extrabold text-slate-700">Atur &amp; Geser Kolom</span>
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="resetMasterColumns()" class="text-[10px] font-bold text-rose-600 hover:underline">Reset</button>
+                      <button type="button" onclick="closeColPicker()" class="sm:hidden text-xs font-bold text-slate-400 hover:text-slate-700 leading-none">&times;</button>
+                    </div>
+                  </div>
+                  <div id="colPickerList" class="max-h-[65vh] sm:max-h-64 overflow-y-auto divide-y divide-slate-100"></div>
+                </div>
+              </div>
               <select id="pageSizeList" onchange="changePageSize('list', this.value)" class="px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white" title="Baris per halaman">
                 <option value="50">50 / hal</option>
                 <option value="100" selected>100 / hal</option>
@@ -269,21 +284,7 @@
 
         <div class="table-wrap overflow-x-auto border border-slate-200 rounded-xl max-h-[68vh]">
           <table class="w-full text-left border-collapse text-xs" id="tableMaster">
-            <thead class="bg-sky-900 text-white sticky top-0 z-10">
-              <tr>
-                <th class="p-2 font-semibold whitespace-nowrap">Row</th>
-                <th class="p-2 font-semibold whitespace-nowrap">Mat</th>
-                <th class="p-2 font-semibold whitespace-nowrap">Um</th>
-                <th class="p-2 font-semibold whitespace-nowrap">Lokasi</th>
-                <th class="p-2 font-semibold whitespace-nowrap">User</th>
-                <th class="p-2 font-semibold whitespace-nowrap">Desc</th>
-                <th class="p-2 font-semibold text-right whitespace-nowrap">Fisik</th>
-                <th class="p-2 font-semibold text-right whitespace-nowrap">Diff</th>
-                <th class="p-2 font-semibold whitespace-nowrap">Batch</th>
-                <th class="p-2 font-semibold whitespace-nowrap">SAPQty</th>
-                <th class="p-2 font-semibold text-center whitespace-nowrap">Aksi</th>
-              </tr>
-            </thead>
+            <thead id="hS" class="bg-sky-900 text-white sticky top-0 z-10"></thead>
             <tbody id="bS" class="divide-y divide-slate-200 bg-white"></tbody>
           </table>
         </div>
@@ -443,10 +444,158 @@
     const SESSION_ROLE_KEY = "so_purwosari_role";
     const SESSION_TAB_KEY = "so_purwosari_tab";
     const VOICE_KEY = "so_purwosari_voice";
+    const COL_CONFIG_KEY = "so_purwosari_cols_v1";
     const LOGIN_MODE = "TAKEOVER";
     const PREFERRED_ORDER = ["Material", "Um", "Lokasi", "User", "Description", "Fisik", "Selisih", "Batch", "Qty"];
     const FALLBACK_USERS = [];
     const VALID_TABS = ["opname", "summary", "history", "master"];
+
+    const DEFAULT_MASTER_COLS = [
+      { key: "row",      label: "Row",    visible: true,  align: "left" },
+      { key: "material", label: "Mat",    visible: true,  align: "left" },
+      { key: "um",       label: "Um",     visible: true,  align: "left" },
+      { key: "lokasi",   label: "Lokasi", visible: true,  align: "left" },
+      { key: "user",     label: "User",   visible: true,  align: "left" },
+      { key: "desc",     label: "Desc",   visible: true,  align: "left" },
+      { key: "fisik",    label: "Fisik",  visible: true,  align: "right" },
+      { key: "diff",     label: "Diff",   visible: true,  align: "right" },
+      { key: "batch",    label: "Batch",  visible: true,  align: "left" },
+      { key: "sapqty",   label: "SAPQty", visible: true,  align: "left" },
+      { key: "aksi",     label: "Aksi",   visible: true,  align: "center" }
+    ];
+
+    function loadMasterColConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(COL_CONFIG_KEY) || "null");
+        if (Array.isArray(saved) && saved.length === DEFAULT_MASTER_COLS.length) {
+          const mapDef = new Map(DEFAULT_MASTER_COLS.map(c => [c.key, c]));
+          if (saved.every(s => mapDef.has(s.key))) {
+            return saved.map(s => ({ ...mapDef.get(s.key), visible: s.visible !== false }));
+          }
+        }
+      } catch (e) {}
+      return DEFAULT_MASTER_COLS.map(c => ({ ...c }));
+    }
+
+    let masterCols = loadMasterColConfig();
+
+    function saveMasterColConfig() {
+      try {
+        localStorage.setItem(COL_CONFIG_KEY, JSON.stringify(masterCols.map(c => ({ key: c.key, visible: c.visible }))));
+      } catch (e) {}
+    }
+
+    function getVisibleMasterCols() {
+      return masterCols.filter(c => c.visible);
+    }
+
+    function renderMasterHeader() {
+      const thead = document.getElementById("hS");
+      if (!thead) return;
+      const visCols = getVisibleMasterCols();
+      thead.innerHTML = `<tr>${visCols.map(col => {
+        const alignCls = col.align === "right" ? "text-right" : (col.align === "center" ? "text-center" : "text-left");
+        return `<th class="p-2 font-semibold whitespace-nowrap ${alignCls}">${escapeHtml(col.label)}</th>`;
+      }).join("")}</tr>`;
+    }
+
+    function renderColPickerList() {
+  const box = document.getElementById("colPickerList");
+  if (!box) return;
+  box.innerHTML = masterCols.map((col, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === masterCols.length - 1;
+    return `
+      <div class="py-1.5 flex items-center justify-between gap-2 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer select-none flex-1">
+          <input type="checkbox" ${col.visible ? "checked" : ""} onchange="toggleMasterColVisible(${idx}, this.checked)" class="rounded text-sky-600">
+          <span class="font-semibold text-slate-700">${escapeHtml(col.label)}</span>
+        </label>
+        <div class="flex items-center gap-1">
+          <button type="button" ${isFirst ? "disabled" : ""} onclick="moveMasterCol(${idx}, -1, event)" title="Geser ke Atas (Kiri Tabel)"
+            class="w-6 h-6 rounded-lg border border-slate-200 hover:bg-sky-50 text-slate-600 disabled:opacity-30 flex items-center justify-center">
+            <i class="fa-solid fa-arrow-up text-[10px]"></i>
+          </button>
+          <button type="button" ${isLast ? "disabled" : ""} onclick="moveMasterCol(${idx}, 1, event)" title="Geser ke Bawah (Kanan Tabel)"
+            class="w-6 h-6 rounded-lg border border-slate-200 hover:bg-sky-50 text-slate-600 disabled:opacity-30 flex items-center justify-center">
+            <i class="fa-solid fa-arrow-down text-[10px]"></i>
+          </button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+    let colPickerOpen = false;
+    
+    function toggleColPicker(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById("colPickerMenu");
+      if (!menu) return;
+      colPickerOpen = !colPickerOpen; // <-- diubah dari willOpen
+      if (colPickerOpen) renderColPickerList();
+      menu.classList.toggle("hidden", !colPickerOpen);
+    }
+    
+    document.addEventListener("click", (e) => {
+      const wrap = document.getElementById("colPickerWrapper");
+      const menu = document.getElementById("colPickerMenu");
+      if (wrap && menu && !wrap.contains(e.target)) {
+        colPickerOpen = false; // <-- ditambah
+        menu.classList.add("hidden");
+      }
+    });
+
+    function toggleMasterColVisible(idx, isVisible) {
+      if (!isVisible && getVisibleMasterCols().length <= 1) {
+        showMsg("Minimal 1 kolom harus tampil!", "#fd7e14", true);
+        renderColPickerList();
+        return;
+      }
+      masterCols[idx].visible = isVisible;
+      saveMasterColConfig();
+      renderMasterHeader();
+      renderStok(filteredStokCache);
+    }
+    
+    function moveMasterCol(idx, dir, e) { // <-- tambah e
+      if (e) e.stopPropagation(); // <-- ditambah
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= masterCols.length) return;
+    
+      const listEl = document.getElementById("colPickerList"); // <-- ditambah
+      const prevScroll = listEl ? listEl.scrollTop : 0; // <-- ditambah
+    
+      const temp = masterCols[idx];
+      masterCols[idx] = masterCols[targetIdx];
+      masterCols[targetIdx] = temp;
+      saveMasterColConfig();
+    
+      renderColPickerList();
+      if (listEl) listEl.scrollTop = prevScroll; // <-- ditambah
+    
+      const menu = document.getElementById("colPickerMenu"); // <-- ditambah
+      if (menu && colPickerOpen) menu.classList.remove("hidden"); // <-- ditambah
+    
+      renderMasterHeader();
+      renderStok(filteredStokCache);
+    }
+    
+    function resetMasterColumns() {
+      const listEl = document.getElementById("colPickerList");
+      const prevScroll = listEl ? listEl.scrollTop : 0;
+      masterCols = DEFAULT_MASTER_COLS.map(c => ({ ...c }));
+      saveMasterColConfig();
+      renderColPickerList();
+      if (listEl) listEl.scrollTop = prevScroll;
+      renderMasterHeader();
+      renderStok(filteredStokCache);
+    }
+    function closeColPicker() {
+      const menu = document.getElementById("colPickerMenu");
+      if (!menu) return;
+      colPickerOpen = false;
+      menu.classList.add("hidden");
+    }
 
     let dataStok = [], dataHist = [], dataSum = [], headers = [];
     let filteredStokCache = [], filteredSumCache = [], filteredHistCache = [];
@@ -573,7 +722,7 @@
       const d = new Date(raw);
       if (isNaN(d.getTime())) return raw;
       const pad = (n) => n.toString().padStart(2, "0");
-      return `${pad(d.getDate())}:${pad(d.getMonth() + 1)}:${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      return `${pad(d.getDate())}:${pad(d.getMonth() + 1)}:${pad(d.getFullYear())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     }
 
     function slicePage(arr, key) {
@@ -607,7 +756,7 @@
         <button type="button" ${prevDis} onclick="goPage('${key}', ${meta.page - 1})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">Prev</button>
         <span class="px-2 py-1 font-bold text-slate-700">Hal ${meta.page} / ${meta.totalPages}</span>
         <button type="button" ${nextDis} onclick="goPage('${key}', ${meta.page + 1})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">Next</button>
-        <button type="button" ${nextDis} onclick="goPage('${key}', ${meta.totalPages})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">&raquo;</button>
+        <button type="button" ${nextDis} onclick="goPage('${key}', ${meta.totalPages})" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">&raquo;</button>
       `;
     }
 
@@ -873,9 +1022,10 @@
       return `${normKey(mat)}||${normKey(batch)}||${normKey(lok)}`;
     }
 
-    function recalculateLocalData(rawList) {
+function recalculateLocalData(rawList) {
       const histFullMap = new Map();
       const userFullMap = new Map();
+      const submittedFullMap = new Set();
 
       for (let i = 0; i < dataHist.length; i++) {
         const h = dataHist[i];
@@ -886,6 +1036,7 @@
         const qty = parseNum(h.Qty);
 
         histFullMap.set(fullKey, (histFullMap.get(fullKey) || 0) + qty);
+        submittedFullMap.add(fullKey);
         if (h.User) userFullMap.set(fullKey, h.User);
       }
 
@@ -901,7 +1052,8 @@
           _row: item._row || (i + 2),
           User: matchedUser || item.User || "",
           Fisik: totalFisik,
-          Selisih: totalFisik - qtySAP
+          Selisih: totalFisik - qtySAP,
+          SudahInput: submittedFullMap.has(fullKey)
         };
         obj._searchText = buildStokSearchText(obj);
         return obj;
@@ -911,13 +1063,14 @@
       updateProgressAndKpi();
     }
 
-    function recalculateSingleMaterial(materialRaw) {
+function recalculateSingleMaterial(materialRaw) {
       const targetMat = normKey(materialRaw);
       const affectedRows = stokByMatMap.get(targetMat) || [];
       if (!affectedRows.length) return [];
 
       const histFullMap = new Map();
       const userFullMap = new Map();
+      const submittedFullMap = new Set();
 
       for (let i = 0; i < dataHist.length; i++) {
         const h = dataHist[i];
@@ -926,6 +1079,7 @@
         const qty = parseNum(h.Qty);
 
         histFullMap.set(fullKey, (histFullMap.get(fullKey) || 0) + qty);
+        submittedFullMap.add(fullKey);
         if (h.User) userFullMap.set(fullKey, h.User);
       }
 
@@ -939,6 +1093,7 @@
         item.User = matchedUser || item.User || "";
         item.Fisik = totalFisik;
         item.Selisih = totalFisik - qtySAP;
+        item.SudahInput = submittedFullMap.has(fullKey);
         item._searchText = buildStokSearchText(item);
       }
 
@@ -1008,6 +1163,36 @@
       return parseNum(x.Selisih) === 0;
     }
 
+    function renderCellByKey(key, x, locked, disAttr, inpLockClass, selClass, btnHtml) {
+      const r = x._row;
+      switch (key) {
+        case "row":
+          return `<td class="p-2 text-slate-600 font-semibold">${r}</td>`;
+        case "material":
+          return `<td class="p-2 font-bold text-sky-700 whitespace-nowrap">${escapeHtml(x.Material || "")}</td>`;
+        case "um":
+          return `<td class="p-2 text-sky-700 font-semibold whitespace-nowrap">${escapeHtml(x.Um || "")}</td>`;
+        case "lokasi":
+          return `<td class="p-2 whitespace-nowrap"><input type="text" id="i-lokasi-${r}" value="${escapeHtml(x.Lokasi || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 uppercase ${inpLockClass}" /></td>`;
+        case "user":
+          return `<td class="p-2 text-slate-600 whitespace-nowrap" id="c-user-${r}">${escapeHtml(x.User || "")}</td>`;
+        case "desc":
+          return `<td class="p-2 text-rose-700 font-medium min-w-[180px] sm:min-w-[220px]">${escapeHtml(x.Description || "")}</td>`;
+        case "fisik":
+          return `<td class="p-2 text-right font-bold text-slate-800 whitespace-nowrap">${parseNum(x.Fisik)}</td>`;
+        case "diff":
+          return `<td class="p-2 text-right font-extrabold whitespace-nowrap ${selClass}">${parseNum(x.Selisih)}</td>`;
+        case "batch":
+          return `<td class="p-2 whitespace-nowrap"><input type="text" id="i-batch-${r}" value="${escapeHtml(x.Batch || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-28 sm:w-32 uppercase ${inpLockClass}" /></td>`;
+        case "sapqty":
+          return `<td class="p-2 whitespace-nowrap"><input type="text" id="i-qty-${r}" value="${escapeHtml(x.Qty ?? "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 text-right ${inpLockClass}" /></td>`;
+        case "aksi":
+          return `<td class="p-2 text-center whitespace-nowrap" id="btn-box-${r}">${btnHtml}</td>`;
+        default:
+          return "";
+      }
+    }
+
     function buildRowHTML(x) {
       const r = x._row;
       const selisihVal = parseNum(x.Selisih);
@@ -1019,34 +1204,18 @@
 
       const btnHtml = locked
         ? `<button class="px-3 py-1 rounded-lg bg-slate-200 text-slate-400 font-extrabold text-xs cursor-not-allowed" disabled title="Selisih 0">OK</button>`
-        : `<button class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs" onclick="saveRow(${r})">OK</button>`;
+        : `<button class="px-3 py-1 rounded-lg ${x.SudahInput ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"} text-white font-extrabold text-xs shadow-xs" onclick="saveRow(${r})" title="${x.SudahInput ? "Sudah terinput, masih selisih" : "Simpan input"}">OK</button>`;
 
-      return `
-        <tr data-row="${r}" class="${locked ? "bg-emerald-50/40" : (isDiff ? "bg-rose-50/40 hover:bg-rose-50/70" : "hover:bg-sky-50/50")}">
-          <td class="p-2 text-slate-600 font-semibold">${r}</td>
-          <td class="p-2 font-bold text-sky-700 whitespace-nowrap">${escapeHtml(x.Material || "")}</td>
-          <td class="p-2 text-sky-700 font-semibold whitespace-nowrap">${escapeHtml(x.Um || "")}</td>
-          <td class="p-2 whitespace-nowrap">
-            <input type="text" id="i-lokasi-${r}" value="${escapeHtml(x.Lokasi || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 uppercase ${inpLockClass}" />
-          </td>
-          <td class="p-2 text-slate-600 whitespace-nowrap" id="c-user-${r}">${escapeHtml(x.User || "")}</td>
-          <td class="p-2 text-rose-700 font-medium min-w-[180px] sm:min-w-[220px]">${escapeHtml(x.Description || "")}</td>
-          <td class="p-2 text-right font-bold text-slate-800 whitespace-nowrap">${parseNum(x.Fisik)}</td>
-          <td class="p-2 text-right font-extrabold whitespace-nowrap ${selClass}">${selisihVal}</td>
-          <td class="p-2 whitespace-nowrap">
-            <input type="text" id="i-batch-${r}" value="${escapeHtml(x.Batch || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-28 sm:w-32 uppercase ${inpLockClass}" />
-          </td>
-          <td class="p-2 whitespace-nowrap">
-            <input type="text" id="i-qty-${r}" value="${escapeHtml(x.Qty ?? "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 text-right ${inpLockClass}" />
-          </td>
-          <td class="p-2 text-center whitespace-nowrap" id="btn-box-${r}">
-            ${btnHtml}
-          </td>
-        </tr>`;
+      const cells = getVisibleMasterCols()
+        .map(col => renderCellByKey(col.key, x, locked, disAttr, inpLockClass, selClass, btnHtml))
+        .join("");
+
+      return `<tr data-row="${r}" class="${locked ? "bg-emerald-50/40" : (isDiff ? "bg-rose-50/40 hover:bg-rose-50/70" : "hover:bg-sky-50/50")}">${cells}</tr>`;
     }
 
     function renderStok(arr) {
       filteredStokCache = arr;
+      renderMasterHeader();
       const meta = slicePage(arr, "list");
       document.getElementById("bS").innerHTML = meta.slice.map(buildRowHTML).join("");
 
@@ -1077,8 +1246,8 @@
       const elLok = document.getElementById("i-lokasi-" + r);
 
       const vB = (elBatch ? elBatch.value : (itm.Batch || "")).trim().toUpperCase();
-      const vQ = (elQty ? elQty.value : "").trim();
-      const vL = (elLok ? elLok.value : "").trim().toUpperCase();
+      const vQ = (elQty ? elQty.value : String(itm.Qty ?? "")).trim();
+      const vL = (elLok ? elLok.value : (itm.Lokasi || "")).trim().toUpperCase();
 
       if (!vQ || !vL) {
         showMsg("Lengkapi Qty dan Lokasi!", "#fd7e14", true);
@@ -1884,21 +2053,34 @@
       } finally { showLoader(false); }
     }
 
+    function getExportValueByColKey(key, item) {
+      switch (key) {
+        case "row": return item._row;
+        case "material": return item.Material ?? "";
+        case "um": return item.Um ?? "";
+        case "lokasi": return item.Lokasi ?? "";
+        case "user": return item.User ?? "";
+        case "desc": return item.Description ?? "";
+        case "fisik": return parseNum(item.Fisik);
+        case "diff": return parseNum(item.Selisih);
+        case "batch": return item.Batch ?? "";
+        case "sapqty": return parseNum(item.Qty);
+        case "aksi": return isRowLocked(item) ? "OK" : "Belum";
+        default: return "";
+      }
+    }
+
     function dlExcel() {
       if (!dataStok.length) { showMsg("Data kosong!", "#dc2626"); return; }
-      const exportRows = dataStok.map(item => ({
-        Row: item._row,
-        Mat: item.Material ?? "",
-        Um: item.Um ?? "",
-        Lokasi: item.Lokasi ?? "",
-        User: item.User ?? "",
-        Desc: item.Description ?? "",
-        Fisik: parseNum(item.Fisik),
-        Diff: parseNum(item.Selisih),
-        Batch: item.Batch ?? "",
-        SAPQty: parseNum(item.Qty),
-        Aksi: isRowLocked(item) ? "OK" : "Belum"
-      }));
+      const visCols = getVisibleMasterCols();
+      const colsForExport = visCols.length ? visCols : DEFAULT_MASTER_COLS;
+      const exportRows = dataStok.map(item => {
+        const rowObj = {};
+        colsForExport.forEach(col => {
+          rowObj[col.label] = getExportValueByColKey(col.key, item);
+        });
+        return rowObj;
+      });
       const ws = XLSX.utils.json_to_sheet(exportRows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Stock_Opname");
@@ -1937,6 +2119,7 @@
       voiceEnabled = localStorage.getItem(VOICE_KEY) !== "0";
       updateVoiceIcon();
       updatePrivilegedButtons();
+      renderMasterHeader();
 
       const { u: savedUser, sid: savedSid, role: savedRole } = getStoredSession();
       const savedTab = getStoredTab();
