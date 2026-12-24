@@ -1,25 +1,1953 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Stockopname by GS</title>
+  <base target="_top">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stock Opname Purwosari by ln</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f1f5f9; color: #0f172a; }
+    .ocean-bg {
+      background: radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.35), transparent 45%),
+                  radial-gradient(circle at 85% 80%, rgba(14, 116, 144, 0.45), transparent 50%),
+                  linear-gradient(135deg, #082f49 0%, #0369a1 52%, #0284c7 100%);
     }
-    iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+      box-shadow: 0 6px 16px -4px rgba(2, 132, 199, 0.45);
+    }
+    .table-wrap::-webkit-scrollbar { height: 7px; width: 7px; }
+    .table-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .inline-inp {
+      background: #fff9c4;
+      border: 1px solid #d97706;
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0f172a;
+      outline: none;
+    }
+    .inline-inp:focus {
+      background: #fffbeb;
+      border-color: #0284c7;
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .shake { animation: shake 0.2s ease-in-out 0s 2; }
+    @keyframes scanMotion {
+      0% { top: 4%; }
+      50% { top: 94%; }
+      100% { top: 4%; }
+    }
+    .laser-line {
+      position: absolute; left: 0; width: 100%; height: 3px;
+      background: #ff2a2a; box-shadow: 0 0 8px #ff2a2a;
+      animation: scanMotion 2s linear infinite; pointer-events: none;
     }
   </style>
 </head>
-<body>
-  <iframe src="https://script.google.com/macros/s/AKfycbzhKvPKDiRZLnsjord8aWvKbgWF7dT_SvAwK5av8-xglxvY1gE3_pqHpIztjhPR9XhiZg/exec" allowfullscreen></iframe>
+<body class="min-h-screen">
+
+  <!-- NOTIFIKASI POJOK KANAN ATAS -->
+  <div id="msgBox" class="fixed top-4 right-4 z-[10001] hidden px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-xl"></div>
+
+  <!-- LOADER -->
+  <div id="loader" class="fixed inset-0 bg-white/75 backdrop-blur-xs z-[9999] hidden items-center justify-center">
+    <div class="flex flex-col items-center gap-2 bg-white px-5 py-4 rounded-2xl shadow-lg border border-slate-200">
+      <i class="fa-solid fa-spinner fa-spin text-2xl text-sky-600"></i>
+      <span class="text-xs font-bold text-slate-700">Memproses...</span>
+    </div>
+  </div>
+
+  <!-- LIVE CAMERA / PHOTO LABEL SCANNER MODAL -->
+  <div id="cameraModal" class="fixed inset-0 z-[10002] hidden bg-slate-950/80 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl p-4 shadow-2xl relative text-center space-y-3">
+      <button onclick="stopCameraSO()" class="absolute right-3.5 top-2.5 text-2xl font-bold text-slate-400 hover:text-slate-700 leading-none">&times;</button>
+      <h6 class="text-sm font-extrabold text-slate-800"><i class="fa-solid fa-camera text-sky-600 mr-1"></i> Label Scanner OCR</h6>
+
+      <div id="cameraVideoBox" class="relative w-full h-56 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center">
+        <video id="camera-preview" class="w-full h-full object-cover" autoplay playsinline muted></video>
+        <img id="camera-snapshot" class="hidden w-full h-full object-contain bg-slate-900" alt="Preview Label" />
+        <div id="cameraPlaceholder" class="hidden flex-col items-center justify-center px-4 text-slate-300 space-y-2">
+          <i class="fa-solid fa-camera-retro text-3xl text-sky-400"></i>
+          <p class="text-xs font-semibold leading-snug">Mode Foto Kamera Aktif.<br>Tekan <b>Ambil Foto Label</b> untuk memotret kode material/batch.</p>
+        </div>
+        <div id="cameraLaser" class="laser-line"></div>
+      </div>
+
+      <div id="camera-status" class="text-xs font-bold text-sky-600 leading-relaxed">Menghubungkan ke sistem kamera...</div>
+
+      <!-- AKSI KAMERA -->
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <input type="file" id="cameraFallbackInput" accept="image/*" capture="environment" class="hidden" onchange="handleCameraFallbackPhoto(event)" />
+        <button type="button" onclick="triggerCameraFallback()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-camera"></i> Ambil Foto Label
+        </button>
+        <button type="button" onclick="retryLiveCamera()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+          <i class="fa-solid fa-video"></i> Coba Live
+        </button>
+        <a id="openDirectWebAppBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5">
+          <i class="fa-solid fa-up-right-from-square"></i> Buka Tab Penuh
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="ocean-bg min-h-screen flex items-center justify-center p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl shadow-2xl p-7 sm:p-8">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-700 text-white flex items-center justify-center text-2xl shadow-lg mb-3">
+          <i class="fa-solid fa-scale-balanced"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Stock Opname By WEB</h1>
+        <p class="text-xs font-semibold text-sky-700 uppercase tracking-widest mt-0.5">Material By Google Spreadsheet</p>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Pilih User</label>
+            <button type="button" onclick="loadUsersFromSheet(true)" class="text-[11px] font-semibold text-sky-700 hover:text-sky-900 flex items-center gap-1">
+              <i class="fa-solid fa-rotate"></i> Refresh User
+            </button>
+          </div>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-sky-600">
+              <i class="fa-solid fa-user"></i>
+            </span>
+            <select id="uIn" required class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm font-semibold text-slate-800">
+              <option value="" disabled selected>Memuat daftar user...</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password / Sandi</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-sky-600">
+              <i class="fa-solid fa-lock"></i>
+            </span>
+            <input type="password" id="pIn" placeholder="Masukkan sandi" class="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm font-medium" />
+            <button type="button" onclick="togglePassVisibility()" class="absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-600">
+              <i id="eyeIcon" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="btnLogin" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-700 hover:from-sky-700 hover:to-cyan-800 text-white font-bold text-sm shadow-lg shadow-sky-600/30 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i> LOGIN
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="mainApp" class="hidden min-h-screen flex flex-col">
+    <!-- TOP HEADER + COMPACT KPI STRIP -->
+    <header class="sticky top-0 z-30 bg-gradient-to-r from-sky-900 via-sky-800 to-cyan-800 text-white shadow-lg">
+      <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-base shrink-0">
+            <i class="fa-solid fa-boxes-stacked"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-extrabold text-sm sm:text-base leading-tight truncate">Stock Opname</div>
+            <div class="text-[10px] sm:text-[11px] text-sky-200 flex items-center gap-1.5 truncate">
+              <span class="truncate"><b id="helloUser">-</b> (<span id="hdrRole">USER</span>)</span>
+              <span>•</span>
+              <span id="pText">Progres: 0% (0/0)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="toggleVoice()" id="btnVoice" class="px-2.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition" title="Voice notifikasi">
+            <i id="voiceIcon" class="fa-solid fa-volume-high"></i><span class="hidden sm:inline">Voice</span>
+          </button>
+          <button onclick="openCameraSO()" class="px-2.5 py-2 rounded-xl bg-sky-500/40 hover:bg-sky-500/60 text-xs font-bold flex items-center gap-1 transition" title="Label Scanner">
+            <i class="fa-solid fa-camera"></i><span class="hidden sm:inline">SCAN</span>
+          </button>
+          <button onclick="manualSync()" class="px-2.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition" title="Sync Data">
+            <i class="fa-solid fa-arrows-rotate"></i><span class="hidden sm:inline">Sync</span>
+          </button>
+          <button onclick="doLogout()" class="px-2.5 py-2 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-xs font-bold flex items-center gap-1 transition">
+            <i class="fa-solid fa-power-off"></i><span class="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PROGRESS BAR -->
+      <div class="w-full h-1 bg-sky-950">
+        <div id="pBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+
+      <!-- COMPACT KPI BAR IN NAVBAR -->
+      <div class="bg-sky-950/55 border-t border-white/10">
+        <div class="max-w-7xl mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 overflow-x-auto text-[11px]">
+          <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span class="px-2 py-0.5 rounded-md bg-white/10">List: <b id="kpiTotalRows">0</b></span>
+            <span class="px-2 py-0.5 rounded-md bg-sky-500/30">Hitung: <b id="kpiCounted">0</b></span>
+            <span class="px-2 py-0.5 rounded-md bg-amber-500/30">Selisih: <b id="kpiVariance">0</b></span>
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/30">Log: <b id="kpiHistory">0</b></span>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="switchTab('opname')" id="tab-opname" class="tab-btn tab-active px-2.5 py-1 rounded-lg font-bold whitespace-nowrap">List</button>
+            <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn px-2.5 py-1 rounded-lg font-bold text-sky-100 hover:bg-white/10 whitespace-nowrap">Summary</button>
+            <button onclick="switchTab('history')" id="tab-history" class="tab-btn px-2.5 py-1 rounded-lg font-bold text-sky-100 hover:bg-white/10 whitespace-nowrap">
+              Riwayat (<span id="badgeHistCount">0</span>)
+            </button>
+            <button onclick="switchTab('master')" id="tab-master" class="admin-only hidden tab-btn px-2.5 py-1 rounded-lg font-bold text-sky-100 hover:bg-white/10 whitespace-nowrap">Admin</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENT CONTAINER -->
+    <main class="max-w-7xl w-full mx-auto px-2.5 sm:px-4 py-3 sm:py-4 flex-1 space-y-4">
+
+      <!-- TAB 1: LIST INLINE -->
+      <section id="view-opname" class="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+            <div class="relative flex-1 min-w-[210px] max-w-md flex items-center">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs"></i>
+              <input type="text" id="qS" oninput="onSearchInput('qS', 'clearQS', () => filterStok(true))" placeholder="Cari Material, Batch, Lokasi, Deskripsi..." class="w-full pl-8 pr-28 py-1.5 rounded-full border border-slate-200 text-xs focus:border-sky-500 outline-none" />
+              <button type="button" id="clearQS" onclick="clearSearchInput('qS', 'clearQS', () => applyFilterStok(true))" class="hidden absolute right-24 w-4 h-4 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[11px] items-center justify-center">&times;</button>
+              <div class="absolute right-1 flex items-center gap-1">
+                <button type="button" onclick="openCameraSO()" class="px-2 py-1 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold flex items-center gap-1" title="Scan Label">
+                  <i class="fa-solid fa-camera"></i> SCAN
+                </button>
+                <button type="button" id="btnVoiceSearch" onclick="startVoiceSearch()" class="px-2 py-1 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold flex items-center gap-1" title="Cari dengan Suara">
+                  <i class="fa-solid fa-microphone"></i>
+                </button>
+              </div>
+            </div>
+            <select id="filterListStatus" onchange="applyFilterStok(true)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+              <option value="ALL">Semua</option>
+              <option value="SELISIH">Selisih</option>
+              <option value="SELESAI">Selesai (0)</option>
+            </select>
+          </div>
+
+          <div class="flex flex-col items-end gap-1 ml-auto">
+            <div id="exportBatchNotice" class="hidden items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-extrabold shadow-xs whitespace-nowrap">
+              <i class="fa-solid fa-circle-check text-emerald-600"></i>
+              <span id="exportBatchNoticeText"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="pageSizeList" onchange="changePageSize('list', this.value)" class="px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white" title="Baris per halaman">
+                <option value="50">50 / hal</option>
+                <option value="100" selected>100 / hal</option>
+                <option value="250">250 / hal</option>
+                <option value="0">Semua</option>
+              </select>
+              <button onclick="dlExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-file-excel"></i> Export
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap overflow-x-auto border border-slate-200 rounded-xl max-h-[68vh]">
+          <table class="w-full text-left border-collapse text-xs" id="tableMaster">
+            <thead class="bg-sky-900 text-white sticky top-0 z-10">
+              <tr>
+                <th class="p-2 font-semibold whitespace-nowrap">Row</th>
+                <th class="p-2 font-semibold whitespace-nowrap">Mat</th>
+                <th class="p-2 font-semibold whitespace-nowrap">Um</th>
+                <th class="p-2 font-semibold whitespace-nowrap">Lokasi</th>
+                <th class="p-2 font-semibold whitespace-nowrap">User</th>
+                <th class="p-2 font-semibold whitespace-nowrap">Desc</th>
+                <th class="p-2 font-semibold text-right whitespace-nowrap">Fisik</th>
+                <th class="p-2 font-semibold text-right whitespace-nowrap">Diff</th>
+                <th class="p-2 font-semibold whitespace-nowrap">Batch</th>
+                <th class="p-2 font-semibold whitespace-nowrap">SAPQty</th>
+                <th class="p-2 font-semibold text-center whitespace-nowrap">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="bS" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <div id="listFooterInfo" class="font-medium"></div>
+          <div id="pagerList" class="flex items-center gap-1.5"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SUMMARY MATERIAL -->
+      <section id="view-summary" class="hidden bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-800">Summary Rekonsiliasi</h2>
+            <p class="text-[11px] text-slate-500">Penjumlahan per Material (SAPQty, Fisik, dan Diff), dapat difilter per Lokasi.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="fLokasiSum" onchange="applySummaryFiltersNow(true)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white" title="Filter Lokasi">
+              <option value="">Semua Lokasi</option>
+            </select>
+            <button id="btnSumSelisih" onclick="toggleSumSelisih()" class="px-2.5 py-1.5 rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 text-xs font-bold">
+              Selisih
+            </button>
+            <select id="pageSizeSum" onchange="changePageSize('sum', this.value)" class="px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white" title="Baris per halaman">
+              <option value="50">50 / hal</option>
+              <option value="100" selected>100 / hal</option>
+              <option value="250">250 / hal</option>
+              <option value="0">Semua</option>
+            </select>
+            <button onclick="dsExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-file-excel"></i> Export
+            </button>
+          </div>
+        </div>
+
+        <div class="relative max-w-md flex items-center">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs"></i>
+          <input type="text" id="qSum" oninput="onSearchInput('qSum', 'clearQSum', () => applySummaryFilters(true))" placeholder="Cari Material atau Description..." class="w-full pl-8 pr-8 py-1.5 rounded-full border border-slate-200 text-xs focus:border-sky-500 outline-none" />
+          <button type="button" id="clearQSum" onclick="clearSearchInput('qSum', 'clearQSum', () => applySummaryFiltersNow(true))" class="hidden absolute right-2.5 w-4 h-4 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[11px] items-center justify-center">&times;</button>
+        </div>
+
+        <div class="table-wrap overflow-x-auto border border-slate-200 rounded-xl max-h-[62vh]">
+          <table class="w-full text-left border-collapse text-xs" id="tableSummary">
+            <thead class="bg-sky-900 text-white uppercase sticky top-0">
+              <tr>
+                <th class="p-2.5 w-14">No</th>
+                <th class="p-2.5">Material</th>
+                <th class="p-2.5">Description</th>
+                <th class="p-2.5 text-right">SAPQty</th>
+                <th class="p-2.5 text-right">Fisik</th>
+                <th class="p-2.5 text-right">Diff</th>
+              </tr>
+            </thead>
+            <tbody id="bSum" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <div id="sumFooterInfo" class="font-medium"></div>
+          <div id="pagerSum" class="flex items-center gap-1.5"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: RIWAYAT INPUT -->
+      <section id="view-history" class="hidden bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-extrabold text-slate-800">Riwayat Input Stock Opname</h2>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select id="pageSizeHist" onchange="changePageSize('hist', this.value)" class="px-2 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white" title="Baris per halaman">
+              <option value="50">50 / hal</option>
+              <option value="100" selected>100 / hal</option>
+              <option value="250">250 / hal</option>
+              <option value="0">Semua</option>
+            </select>
+            <button onclick="deleteSelectedHist()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1">
+              <i class="fa-solid fa-trash"></i> Hapus Terpilih
+            </button>
+            <button onclick="drExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1">
+              <i class="fa-solid fa-file-excel"></i> Export
+            </button>
+          </div>
+        </div>
+
+        <div class="relative max-w-md flex items-center">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs"></i>
+          <input type="text" id="qH" oninput="onSearchInput('qH', 'clearQH', () => filterHist(true))" placeholder="Cari Material, Batch, Lokasi, Deskripsi, User..." class="w-full pl-8 pr-8 py-1.5 rounded-full border border-slate-200 text-xs focus:border-sky-500 outline-none" />
+          <button type="button" id="clearQH" onclick="clearSearchInput('qH', 'clearQH', () => applyFilterHist(true))" class="hidden absolute right-2.5 w-4 h-4 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[11px] items-center justify-center">&times;</button>
+        </div>
+
+        <div class="table-wrap overflow-x-auto border border-slate-200 rounded-xl max-h-[62vh]">
+          <table class="w-full text-left border-collapse text-xs" id="tableHistory">
+            <thead class="bg-sky-900 text-white uppercase sticky top-0">
+              <tr>
+                <th class="p-2.5"><input type="checkbox" id="checkAllHist" onclick="toggleAllHist(this)"></th>
+                <th class="p-2.5">Row</th>
+                <th class="p-2.5">Time</th>
+                <th class="p-2.5">Mat</th>
+                <th class="p-2.5">Desc</th>
+                <th class="p-2.5">Batch</th>
+                <th class="p-2.5">Lokasi</th>
+                <th class="p-2.5 text-right">Fisik</th>
+                <th class="p-2.5">User</th>
+              </tr>
+            </thead>
+            <tbody id="bH" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <div id="histFooterInfo" class="font-medium"></div>
+          <div id="pagerHist" class="flex items-center gap-1.5"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ADMIN & MASTER -->
+      <section id="view-master" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-800">Upload Master Data Excel</h2>
+              <p class="text-xs text-slate-500">Pastikan kolom minimal memiliki <b>Material</b> &amp; <b>Description</b>.</p>
+            </div>
+            <button onclick="downloadMasterTemplate()" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-download"></i> Template Excel
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <input type="file" id="uploadMasterFile" accept=".xlsx,.xls,.csv" onchange="handleUploadMaster(event)" class="text-xs border border-slate-200 rounded-xl p-2 bg-slate-50" />
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-rose-200 space-y-3">
+          <h3 class="text-sm font-extrabold text-rose-700 flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation"></i> Zona Reset Data (Khusus Admin)
+          </h3>
+          <div class="flex flex-wrap gap-3">
+            <button onclick="deleteAllMasterSAP()" class="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">
+              Hapus Master List Saja
+            </button>
+            <button onclick="purgeAllListAndHistoryOneClick()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              Hapus List + Riwayat (1x Klik)
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const WEB_URL = "https://script.google.com/macros/s/AKfycbzhKvPKDiRZLnsjord8aWvKbgWF7dT_SvAwK5av8-xglxvY1gE3_pqHpIztjhPR9XhiZg/exec";
+    const ADMIN_USERS = ["Admin"];
+    const SESSION_KEY = "so_purwosari_user";
+    const SESSION_ID_KEY = "so_purwosari_sid";
+    const SESSION_ROLE_KEY = "so_purwosari_role";
+    const SESSION_TAB_KEY = "so_purwosari_tab";
+    const VOICE_KEY = "so_purwosari_voice";
+    const LOGIN_MODE = "TAKEOVER";
+    const PREFERRED_ORDER = ["Material", "Um", "Lokasi", "User", "Description", "Fisik", "Selisih", "Batch", "Qty"];
+    const FALLBACK_USERS = [];
+    const VALID_TABS = ["opname", "summary", "history", "master"];
+
+    let dataStok = [], dataHist = [], dataSum = [], headers = [];
+    let filteredStokCache = [], filteredSumCache = [], filteredHistCache = [];
+    let userNow = "", sessionIdNow = "", roleNow = "USER", appSettings = { loginMode: LOGIN_MODE };
+    let isLoaded = false, sumOnlySelisih = false;
+    let voiceEnabled = true;
+    let isAuthBooted = false;
+    let activeTab = "opname";
+
+    const filterTimers = { list: null, sum: null, hist: null };
+
+    let stokByRowMap = new Map();
+    let stokByMatMap = new Map();
+
+    const pageState = {
+      list: { page: 1, size: 100 },
+      sum:  { page: 1, size: 100 },
+      hist: { page: 1, size: 100 }
+    };
+
+    let exportNoticeTimer = null;
+
+    function normKey(val) {
+      return String(val === undefined || val === null ? "" : val).trim().toUpperCase();
+    }
+
+    function parseNum(val) {
+      if (val === undefined || val === null || val === "") return 0;
+      const n = parseFloat(String(val).replace(",", "."));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function buildStokSearchText(item) {
+      return `${item.Material || ""} ${item.Batch || ""} ${item.Lokasi || ""} ${item.Description || ""} ${item.User || ""}`.toLowerCase();
+    }
+
+    function buildHistSearchText(h) {
+      return `${h.Material || ""} ${h.Batch || ""} ${h.Lokasi || ""} ${h.Description || ""} ${h.User || ""}`.toLowerCase();
+    }
+
+    function buildSumSearchText(s) {
+      return `${s.Material || ""} ${s.Description || ""}`.toLowerCase();
+    }
+
+    function speakText(msg) {
+      if (!voiceEnabled) return;
+      if (window.AndroidBridge) {
+        window.AndroidBridge.speak(msg);
+      } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
+        u.lang = "id-ID";
+        u.rate = 1.15;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    function toggleVoice() {
+      voiceEnabled = !voiceEnabled;
+      localStorage.setItem(VOICE_KEY, voiceEnabled ? "1" : "0");
+      updateVoiceIcon();
+      if (voiceEnabled) speakText("Voice aktif");
+    }
+
+    function updateVoiceIcon() {
+      const icon = document.getElementById("voiceIcon");
+      if (icon) icon.className = voiceEnabled ? "fa-solid fa-volume-high" : "fa-solid fa-volume-xmark";
+    }
+
+    function togglePassVisibility() {
+      const inp = document.getElementById("pIn");
+      const icon = document.getElementById("eyeIcon");
+      if (inp.type === "password") {
+        inp.type = "text";
+        icon.className = "fa-solid fa-eye-slash";
+      } else {
+        inp.type = "password";
+        icon.className = "fa-solid fa-eye";
+      }
+    }
+
+    function showMsg(txt, color = "#0284c7", isError = false) {
+      const box = document.getElementById("msgBox");
+      box.innerText = txt;
+      box.style.backgroundColor = color;
+      box.style.display = "block";
+      if (isError) {
+        box.classList.add("shake");
+        setTimeout(() => box.classList.remove("shake"), 400);
+      }
+      setTimeout(() => { box.style.display = "none"; }, 2400);
+    }
+
+    function showLoader(visible) {
+      const el = document.getElementById("loader");
+      if (!el) return;
+      el.classList.toggle("hidden", !visible);
+      el.classList.toggle("flex", visible);
+    }
+
+    function showExportBatchNotice(text) {
+      const box = document.getElementById("exportBatchNotice");
+      const label = document.getElementById("exportBatchNoticeText");
+      if (!box || !label) return;
+
+      if (exportNoticeTimer) clearTimeout(exportNoticeTimer);
+      label.textContent = text;
+      box.classList.remove("hidden");
+      box.classList.add("inline-flex");
+
+      exportNoticeTimer = setTimeout(() => {
+        box.classList.add("hidden");
+        box.classList.remove("inline-flex");
+        exportNoticeTimer = null;
+      }, 3500);
+    }
+
+    function formatDate(raw) {
+      if (!raw) return "";
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return raw;
+      const pad = (n) => n.toString().padStart(2, "0");
+      return `${pad(d.getDate())}:${pad(d.getMonth() + 1)}:${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function slicePage(arr, key) {
+      const st = pageState[key];
+      const total = arr.length;
+      if (!st.size || st.size <= 0) {
+        st.page = 1;
+        return { slice: arr, total, page: 1, totalPages: 1, start: total ? 1 : 0, end: total };
+      }
+      const totalPages = Math.max(1, Math.ceil(total / st.size));
+      if (st.page > totalPages) st.page = totalPages;
+      if (st.page < 1) st.page = 1;
+      const startIdx = (st.page - 1) * st.size;
+      const slice = arr.slice(startIdx, startIdx + st.size);
+      return {
+        slice,
+        total,
+        page: st.page,
+        totalPages,
+        start: total ? startIdx + 1 : 0,
+        end: startIdx + slice.length
+      };
+    }
+
+    function renderPagerHTML(key, meta) {
+      if (meta.totalPages <= 1) return "";
+      const prevDis = meta.page <= 1 ? "disabled" : "";
+      const nextDis = meta.page >= meta.totalPages ? "disabled" : "";
+      return `
+        <button type="button" ${prevDis} onclick="goPage('${key}', 1)" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">&laquo;</button>
+        <button type="button" ${prevDis} onclick="goPage('${key}', ${meta.page - 1})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">Prev</button>
+        <span class="px-2 py-1 font-bold text-slate-700">Hal ${meta.page} / ${meta.totalPages}</span>
+        <button type="button" ${nextDis} onclick="goPage('${key}', ${meta.page + 1})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">Next</button>
+        <button type="button" ${nextDis} onclick="goPage('${key}', ${meta.totalPages})" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-bold">&raquo;</button>
+      `;
+    }
+
+    function goPage(key, newPage) {
+      pageState[key].page = newPage;
+      if (key === "list") renderStok(filteredStokCache);
+      else if (key === "sum") renderSum(filteredSumCache);
+      else if (key === "hist") renderHist(filteredHistCache);
+    }
+
+    function changePageSize(key, val) {
+      pageState[key].size = parseInt(val, 10) || 0;
+      pageState[key].page = 1;
+      if (key === "list") renderStok(filteredStokCache);
+      else if (key === "sum") renderSum(filteredSumCache);
+      else if (key === "hist") renderHist(filteredHistCache);
+    }
+
+    function renderUserOptions(userList) {
+      const uIn = document.getElementById("uIn");
+      if (!uIn) return;
+      const prevVal = uIn.value;
+      const cleanUsers = [...new Set((userList || []).map(u => String(u).trim()).filter(Boolean))];
+      const finalUsers = cleanUsers.length > 0 ? cleanUsers : FALLBACK_USERS;
+
+      uIn.innerHTML = `<option value="" disabled selected>${finalUsers.length > 0 ? "Pilih User" : "Daftar user kosong / gagal dimuat"}</option>` +
+        finalUsers.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+
+      if (prevVal && finalUsers.includes(prevVal)) uIn.value = prevVal;
+    }
+
+    async function loadUsersFromSheet(toast = false) {
+      try {
+        const resp = await fetch(`${WEB_URL}?path=Users&_t=${Date.now()}`, { cache: "no-store" });
+        const data = await resp.json();
+        const list = Array.isArray(data)
+          ? data.map(item => typeof item === "object" && item !== null
+              ? (item.User || item.Username || item.Nama || item.user || item.nama || "")
+              : item)
+          : [];
+        renderUserOptions(list);
+        if (toast) showMsg("Daftar user diperbarui", "#059669");
+      } catch (e) {
+        renderUserOptions(FALLBACK_USERS);
+        if (toast) showMsg("Gagal memuat daftar user dari server!", "#dc2626", true);
+      }
+    }
+
+    function isAdminUser() {
+      if (!userNow) return false;
+      const uLower = String(userNow).trim().toLowerCase();
+      return String(roleNow || "").toUpperCase() === "ADMIN" || ADMIN_USERS.some(a => a.toLowerCase() === uLower);
+    }
+
+    function updatePrivilegedButtons() {
+      const isAdmin = isAdminUser();
+      document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin));
+      if (!isAdmin && activeTab === "master") {
+        switchTab("opname", false);
+      }
+    }
+
+    function saveStoredSession(u, sid, role = "USER") {
+      try {
+        localStorage.setItem(SESSION_KEY, u);
+        localStorage.setItem(SESSION_ID_KEY, sid);
+        localStorage.setItem(SESSION_ROLE_KEY, role);
+      } catch (e) {}
+    }
+
+    function getStoredSession() {
+      try {
+        return {
+          u: localStorage.getItem(SESSION_KEY) || "",
+          sid: localStorage.getItem(SESSION_ID_KEY) || "",
+          role: localStorage.getItem(SESSION_ROLE_KEY) || "USER"
+        };
+      } catch (e) {
+        return { u: "", sid: "", role: "USER" };
+      }
+    }
+
+    function saveActiveTab(tabName) {
+      if (!VALID_TABS.includes(tabName)) return;
+      try {
+        localStorage.setItem(SESSION_TAB_KEY, tabName);
+      } catch (e) {}
+    }
+
+    function getStoredTab() {
+      try {
+        const t = localStorage.getItem(SESSION_TAB_KEY) || "opname";
+        return VALID_TABS.includes(t) ? t : "opname";
+      } catch (e) {
+        return "opname";
+      }
+    }
+
+    function clearStoredSession() {
+      try {
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(SESSION_ID_KEY);
+        localStorage.removeItem(SESSION_ROLE_KEY);
+        localStorage.removeItem(SESSION_TAB_KEY);
+      } catch (e) {}
+    }
+
+    function generateSessionId() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return `${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const u = document.getElementById("uIn").value;
+      const p = document.getElementById("pIn").value;
+
+      if (!u) { showMsg("Pilih User terlebih dahulu!", "#dc2626", true); return; }
+      if (!p) { showMsg("Masukkan password!", "#dc2626", true); return; }
+
+      const sid = generateSessionId();
+      showLoader(true);
+      try {
+        const resp = await fetch(WEB_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "LOGIN_SESSION", user: u, password: p, sessionId: sid, mode: LOGIN_MODE })
+        });
+        const text = await resp.text();
+        let res = {};
+        try { res = JSON.parse(text); } catch { res = {}; }
+
+        if (!resp.ok || res.status === "error" || res.status === "conflict" || res.ok === false) {
+          showMsg(res.message || "Login gagal!", "#dc2626", true);
+          return;
+        }
+
+        const resolvedUser = res.user || u;
+        const resolvedRole = res.role || (String(resolvedUser).toLowerCase() === "admin" ? "ADMIN" : "USER");
+        if (res.settings) appSettings = res.settings;
+        saveActiveTab("opname");
+        applyLoggedInUser(resolvedUser, res.sessionId || sid, resolvedRole, true, "opname");
+      } catch (err) {
+        showMsg("Gagal terhubung ke server login!", "#dc2626", true);
+      } finally {
+        showLoader(false);
+      }
+    });
+
+    function applyLoggedInUser(u, sid, role = "USER", showWelcome = false, targetTab = null) {
+      userNow = u;
+      sessionIdNow = sid;
+      roleNow = String(role || (String(u).toLowerCase() === "admin" ? "ADMIN" : "USER")).toUpperCase();
+      saveStoredSession(u, sid, roleNow);
+
+      document.getElementById("helloUser").innerText = userNow;
+      document.getElementById("hdrRole").innerText = roleNow;
+      updatePrivilegedButtons();
+
+      const desiredTab = VALID_TABS.includes(targetTab) ? targetTab : getStoredTab();
+      const safeTab = (desiredTab === "master" && !isAdminUser()) ? "opname" : desiredTab;
+      switchTab(safeTab, false);
+
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+
+      if (showWelcome) {
+        showMsg("Selamat Datang " + userNow, "#059669");
+        speakText("Selamat bekerja " + userNow);
+      }
+
+      load(true);
+    }
+
+    function forceLogoutLocal(reason) {
+      stopCameraSO();
+      clearStoredSession();
+      userNow = ""; sessionIdNow = ""; roleNow = "USER"; isLoaded = false; activeTab = "opname";
+      dataStok = []; dataHist = []; dataSum = [];
+      filteredStokCache = []; filteredSumCache = []; filteredHistCache = [];
+      stokByRowMap.clear(); stokByMatMap.clear();
+      document.getElementById("mainApp").classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+      if (reason) showMsg(reason, "#dc2626", true);
+    }
+
+    function doLogout() {
+      const uToLogout = userNow;
+      const sidToLogout = sessionIdNow;
+      forceLogoutLocal("Anda telah logout");
+      speakText("Sampai jumpa");
+      if (uToLogout && sidToLogout) {
+        fetch(WEB_URL, {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "LOGOUT_SESSION", user: uToLogout, sessionId: sidToLogout })
+        }).catch(() => {});
+      }
+    }
+
+    function switchTab(tabName, persist = true) {
+      if (!VALID_TABS.includes(tabName)) tabName = "opname";
+      if (tabName === "master" && !isAdminUser()) tabName = "opname";
+
+      activeTab = tabName;
+      if (persist) saveActiveTab(tabName);
+      if (tabName !== "opname") stopCameraSO();
+
+      VALID_TABS.forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tabName);
+        const btn = document.getElementById(`tab-${t}`);
+        if (btn) {
+          btn.classList.toggle("tab-active", t === tabName);
+          btn.classList.toggle("text-sky-100", t !== tabName);
+        }
+      });
+
+      if (tabName === "opname") applyFilterStok(false);
+      if (tabName === "summary") {
+        populateSummaryLokasiFilter();
+        dataSum = buildSummaryRows(document.getElementById("fLokasiSum")?.value || "");
+        applySummaryFiltersNow(false);
+      }
+      if (tabName === "history") applyFilterHist(false);
+    }
+
+    function isInvalidColKey(key) {
+      const k = String(key || "").trim();
+      if (!k) return true;
+      if (k === "_row" || k === "RowIndex" || k.toLowerCase() === "date") return true;
+      if (/^column\s*\d+$/i.test(k) || /^__empty/i.test(k)) return true;
+      return false;
+    }
+
+    function orderMasterHeaders(rawList) {
+      const rawKeys = rawList.length > 0
+        ? Object.keys(rawList[0]).filter(h => !isInvalidColKey(h) && h !== "_searchText")
+        : [...PREFERRED_ORDER];
+      const setKeys = new Set([...rawKeys, ...PREFERRED_ORDER]);
+      const ordered = [];
+      PREFERRED_ORDER.forEach(col => { if (setKeys.has(col) && !isInvalidColKey(col)) ordered.push(col); });
+      rawKeys.forEach(col => { if (!ordered.includes(col) && !isInvalidColKey(col)) ordered.push(col); });
+      return ordered;
+    }
+
+    function rebuildStokIndexes() {
+      stokByRowMap.clear();
+      stokByMatMap.clear();
+      for (let i = 0; i < dataStok.length; i++) {
+        const itm = dataStok[i];
+        stokByRowMap.set(itm._row, itm);
+        const mat = normKey(itm.Material);
+        if (mat) {
+          let arr = stokByMatMap.get(mat);
+          if (!arr) { arr = []; stokByMatMap.set(mat, arr); }
+          arr.push(itm);
+        }
+      }
+    }
+
+    function buildRowTripleKey(mat, batch, lok) {
+      return `${normKey(mat)}||${normKey(batch)}||${normKey(lok)}`;
+    }
+
+    function recalculateLocalData(rawList) {
+      const histFullMap = new Map();
+      const userFullMap = new Map();
+
+      for (let i = 0; i < dataHist.length; i++) {
+        const h = dataHist[i];
+        if (!h._searchText) h._searchText = buildHistSearchText(h);
+        const mat = normKey(h.Material);
+        if (!mat) continue;
+        const fullKey = buildRowTripleKey(mat, h.Batch, h.Lokasi);
+        const qty = parseNum(h.Qty);
+
+        histFullMap.set(fullKey, (histFullMap.get(fullKey) || 0) + qty);
+        if (h.User) userFullMap.set(fullKey, h.User);
+      }
+
+      dataStok = rawList.map((item, i) => {
+        const fullKey = buildRowTripleKey(item.Material, item.Batch, item.Lokasi);
+        const totalFisik = histFullMap.get(fullKey) || 0;
+        const matchedUser = userFullMap.get(fullKey) || "";
+        const qtySAP = parseNum(item.Qty);
+
+        const obj = {
+          ...item,
+          Lokasi: item.Lokasi !== undefined && item.Lokasi !== null ? item.Lokasi : "",
+          _row: item._row || (i + 2),
+          User: matchedUser || item.User || "",
+          Fisik: totalFisik,
+          Selisih: totalFisik - qtySAP
+        };
+        obj._searchText = buildStokSearchText(obj);
+        return obj;
+      });
+
+      rebuildStokIndexes();
+      updateProgressAndKpi();
+    }
+
+    function recalculateSingleMaterial(materialRaw) {
+      const targetMat = normKey(materialRaw);
+      const affectedRows = stokByMatMap.get(targetMat) || [];
+      if (!affectedRows.length) return [];
+
+      const histFullMap = new Map();
+      const userFullMap = new Map();
+
+      for (let i = 0; i < dataHist.length; i++) {
+        const h = dataHist[i];
+        if (normKey(h.Material) !== targetMat) continue;
+        const fullKey = buildRowTripleKey(targetMat, h.Batch, h.Lokasi);
+        const qty = parseNum(h.Qty);
+
+        histFullMap.set(fullKey, (histFullMap.get(fullKey) || 0) + qty);
+        if (h.User) userFullMap.set(fullKey, h.User);
+      }
+
+      for (let i = 0; i < affectedRows.length; i++) {
+        const item = affectedRows[i];
+        const fullKey = buildRowTripleKey(targetMat, item.Batch, item.Lokasi);
+        const totalFisik = histFullMap.get(fullKey) || 0;
+        const matchedUser = userFullMap.get(fullKey) || "";
+        const qtySAP = parseNum(item.Qty);
+
+        item.User = matchedUser || item.User || "";
+        item.Fisik = totalFisik;
+        item.Selisih = totalFisik - qtySAP;
+        item._searchText = buildStokSearchText(item);
+      }
+
+      updateProgressAndKpi();
+      return affectedRows;
+    }
+
+    function updateProgressAndKpi() {
+      let filled = 0, variance = 0;
+      const total = dataStok.length;
+      for (let i = 0; i < total; i++) {
+        if (parseNum(dataStok[i].Fisik) > 0) filled++;
+        if (parseNum(dataStok[i].Selisih) !== 0) variance++;
+      }
+      const p = total > 0 ? Math.round((filled / total) * 100) : 0;
+
+      document.getElementById("pBar").style.width = p + "%";
+      document.getElementById("pText").innerText = `Progres: ${p}% (${filled}/${total})`;
+      document.getElementById("kpiTotalRows").innerText = total.toLocaleString("id-ID");
+      document.getElementById("kpiCounted").innerText = filled.toLocaleString("id-ID");
+      document.getElementById("kpiVariance").innerText = variance.toLocaleString("id-ID");
+      document.getElementById("kpiHistory").innerText = dataHist.length.toLocaleString("id-ID");
+      document.getElementById("badgeHistCount").innerText = dataHist.length;
+
+      if (p === 100 && total > 0) {
+        speakText("Luar biasa! Opname selesai seratus persen.");
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+      }
+    }
+
+    async function load(showSpinner = true) {
+      if (showSpinner) showLoader(true);
+      try {
+        const bust = `&_t=${Date.now()}`;
+        const [resStok, resHist] = await Promise.all([
+          fetch(`${WEB_URL}?path=List${bust}`, { cache: "no-store" }).then(r => r.json()),
+          fetch(`${WEB_URL}?path=History${bust}`, { cache: "no-store" }).then(r => r.json())
+        ]);
+        dataHist = (Array.isArray(resHist) ? resHist : []).map(h => ({
+          ...h,
+          _searchText: buildHistSearchText(h)
+        }));
+        const listRows = Array.isArray(resStok) ? resStok : [];
+
+        headers = orderMasterHeaders(listRows);
+        recalculateLocalData(listRows);
+        isLoaded = true;
+
+        applyFilterStok(true);
+        applyFilterHist(true);
+        populateSummaryLokasiFilter();
+        dataSum = buildSummaryRows(document.getElementById("fLokasiSum")?.value || "");
+        applySummaryFiltersNow(true);
+      } catch (err) {
+        showMsg("Gagal sinkronisasi data!", "#dc2626", true);
+      } finally {
+        showLoader(false);
+      }
+    }
+
+    function manualSync() {
+      speakText("Sinkronisasi data");
+      load(true);
+    }
+
+    function isRowLocked(x) {
+      return parseNum(x.Selisih) === 0;
+    }
+
+    function buildRowHTML(x) {
+      const r = x._row;
+      const selisihVal = parseNum(x.Selisih);
+      const isDiff = selisihVal !== 0;
+      const locked = isRowLocked(x);
+      const disAttr = locked ? "disabled" : "";
+      const inpLockClass = locked ? "opacity-65 cursor-not-allowed !bg-emerald-50 !border-emerald-300" : "";
+      const selClass = selisihVal < 0 ? "text-rose-600" : (selisihVal > 0 ? "text-sky-700" : "text-emerald-600");
+
+      const btnHtml = locked
+        ? `<button class="px-3 py-1 rounded-lg bg-slate-200 text-slate-400 font-extrabold text-xs cursor-not-allowed" disabled title="Selisih 0">OK</button>`
+        : `<button class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs" onclick="saveRow(${r})">OK</button>`;
+
+      return `
+        <tr data-row="${r}" class="${locked ? "bg-emerald-50/40" : (isDiff ? "bg-rose-50/40 hover:bg-rose-50/70" : "hover:bg-sky-50/50")}">
+          <td class="p-2 text-slate-600 font-semibold">${r}</td>
+          <td class="p-2 font-bold text-sky-700 whitespace-nowrap">${escapeHtml(x.Material || "")}</td>
+          <td class="p-2 text-sky-700 font-semibold whitespace-nowrap">${escapeHtml(x.Um || "")}</td>
+          <td class="p-2 whitespace-nowrap">
+            <input type="text" id="i-lokasi-${r}" value="${escapeHtml(x.Lokasi || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 uppercase ${inpLockClass}" />
+          </td>
+          <td class="p-2 text-slate-600 whitespace-nowrap" id="c-user-${r}">${escapeHtml(x.User || "")}</td>
+          <td class="p-2 text-rose-700 font-medium min-w-[180px] sm:min-w-[220px]">${escapeHtml(x.Description || "")}</td>
+          <td class="p-2 text-right font-bold text-slate-800 whitespace-nowrap">${parseNum(x.Fisik)}</td>
+          <td class="p-2 text-right font-extrabold whitespace-nowrap ${selClass}">${selisihVal}</td>
+          <td class="p-2 whitespace-nowrap">
+            <input type="text" id="i-batch-${r}" value="${escapeHtml(x.Batch || "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-28 sm:w-32 uppercase ${inpLockClass}" />
+          </td>
+          <td class="p-2 whitespace-nowrap">
+            <input type="text" id="i-qty-${r}" value="${escapeHtml(x.Qty ?? "")}" ${disAttr} onkeydown="if(event.key==='Enter'){event.preventDefault();saveRow(${r});}" class="inline-inp w-20 sm:w-24 text-right ${inpLockClass}" />
+          </td>
+          <td class="p-2 text-center whitespace-nowrap" id="btn-box-${r}">
+            ${btnHtml}
+          </td>
+        </tr>`;
+    }
+
+    function renderStok(arr) {
+      filteredStokCache = arr;
+      const meta = slicePage(arr, "list");
+      document.getElementById("bS").innerHTML = meta.slice.map(buildRowHTML).join("");
+
+      const info = document.getElementById("listFooterInfo");
+      if (info) {
+        info.textContent = meta.total === 0
+          ? `Menampilkan 0 dari ${dataStok.length} baris master.`
+          : `Menampilkan ${meta.start}-${meta.end} dari ${meta.total} hasil (Total master: ${dataStok.length}).`;
+      }
+      const pager = document.getElementById("pagerList");
+      if (pager) pager.innerHTML = renderPagerHTML("list", meta);
+    }
+
+    function updateSingleRowDOM(rowNum) {
+      const updatedItem = stokByRowMap.get(rowNum);
+      const existingRow = document.querySelector(`#bS tr[data-row="${rowNum}"]`);
+      if (updatedItem && existingRow) {
+        existingRow.outerHTML = buildRowHTML(updatedItem);
+      }
+    }
+
+    function saveRow(r) {
+      const itm = stokByRowMap.get(r);
+      if (!itm) return;
+
+      const elBatch = document.getElementById("i-batch-" + r);
+      const elQty = document.getElementById("i-qty-" + r);
+      const elLok = document.getElementById("i-lokasi-" + r);
+
+      const vB = (elBatch ? elBatch.value : (itm.Batch || "")).trim().toUpperCase();
+      const vQ = (elQty ? elQty.value : "").trim();
+      const vL = (elLok ? elLok.value : "").trim().toUpperCase();
+
+      if (!vQ || !vL) {
+        showMsg("Lengkapi Qty dan Lokasi!", "#fd7e14", true);
+        speakText("Harap isi jumlah dan lokasi");
+        return;
+      }
+
+      const numQty = parseNum(vQ);
+      const batchLabel = vB || String(itm.Material || "").trim();
+
+      const newHistEntry = {
+        RowIndex: dataHist.length + 2,
+        Timestamp: new Date().toISOString(),
+        Material: itm.Material,
+        Description: itm.Description,
+        Batch: vB,
+        Lokasi: vL,
+        Qty: numQty,
+        User: userNow
+      };
+      newHistEntry._searchText = buildHistSearchText(newHistEntry);
+      dataHist.push(newHistEntry);
+
+      itm.Batch = vB;
+      itm.Lokasi = vL;
+      itm.User = userNow;
+
+      const affected = recalculateSingleMaterial(itm.Material);
+      showExportBatchNotice(`${batchLabel} tersimpan`);
+      affected.forEach(rowObj => updateSingleRowDOM(rowObj._row));
+
+      speakText(`${batchLabel} tersimpan`);
+
+      fetch(WEB_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "SUBMIT_FORM",
+          Material: itm.Material,
+          Description: itm.Description,
+          Batch: vB,
+          Qty: numQty,
+          User: userNow,
+          Lokasi: vL,
+          Um: itm.Um
+        })
+      }).catch(() => {
+        showMsg("Gagal sinkronisasi ke cloud, coba Sync Data nanti!", "#dc2626", true);
+      });
+    }
+
+    function syncClearBtn(inputId, clearBtnId) {
+      const inp = document.getElementById(inputId);
+      const btn = document.getElementById(clearBtnId);
+      if (!inp || !btn) return;
+      const showBtn = inp.value.length > 0;
+      btn.classList.toggle("hidden", !showBtn);
+      btn.classList.toggle("flex", showBtn);
+    }
+
+    function onSearchInput(inputId, clearBtnId, filterFn) {
+      syncClearBtn(inputId, clearBtnId);
+      if (typeof filterFn === "function") filterFn();
+    }
+
+    function clearSearchInput(inputId, clearBtnId, filterFn) {
+      const inp = document.getElementById(inputId);
+      if (inp) { inp.value = ""; inp.focus(); }
+      syncClearBtn(inputId, clearBtnId);
+      if (typeof filterFn === "function") filterFn();
+    }
+
+    function applyFilterStok(resetPage = false) {
+      clearTimeout(filterTimers.list);
+      if (resetPage) pageState.list.page = 1;
+      const q = (document.getElementById("qS")?.value || "").trim().toLowerCase();
+      const st = document.getElementById("filterListStatus")?.value || "ALL";
+
+      const res = [];
+      for (let i = 0; i < dataStok.length; i++) {
+        const x = dataStok[i];
+        if (st === "SELISIH" && parseNum(x.Selisih) === 0) continue;
+        if (st === "SELESAI" && parseNum(x.Selisih) !== 0) continue;
+        if (q && !(x._searchText || "").includes(q)) continue;
+        res.push(x);
+      }
+      renderStok(res);
+    }
+
+    function filterStok(resetPage = false) {
+      clearTimeout(filterTimers.list);
+      filterTimers.list = setTimeout(() => applyFilterStok(resetPage), 150);
+    }
+
+    function populateSummaryLokasiFilter() {
+      const selectEl = document.getElementById("fLokasiSum");
+      if (!selectEl) return;
+      const currentVal = selectEl.value;
+      const lokSet = new Set();
+
+      for (let i = 0; i < dataStok.length; i++) {
+        const l = String(dataStok[i].Lokasi || "").trim();
+        if (l) lokSet.add(l);
+      }
+      for (let i = 0; i < dataHist.length; i++) {
+        const l = String(dataHist[i].Lokasi || "").trim();
+        if (l) lokSet.add(l);
+      }
+
+      const sortedLok = Array.from(lokSet).sort((a, b) => a.localeCompare(b, "id", { sensitivity: "base" }));
+      selectEl.innerHTML = `<option value="">Semua Lokasi</option>` + sortedLok.map(lok =>
+        `<option value="${escapeHtml(lok)}">${escapeHtml(lok)}</option>`
+      ).join("");
+
+      selectEl.value = (currentVal && sortedLok.includes(currentVal)) ? currentVal : "";
+    }
+
+    function buildSummaryRows(selectedLokasi = "") {
+      const lokFilterNorm = normKey(selectedLokasi);
+
+      const histByMaterial = new Map();
+      for (let i = 0; i < dataHist.length; i++) {
+        const curr = dataHist[i];
+        const mat = normKey(curr.Material);
+        if (!mat) continue;
+        if (lokFilterNorm && normKey(curr.Lokasi) !== lokFilterNorm) continue;
+        histByMaterial.set(mat, (histByMaterial.get(mat) || 0) + parseNum(curr.Qty));
+      }
+
+      const sapByMaterial = new Map();
+      for (let i = 0; i < dataStok.length; i++) {
+        const curr = dataStok[i];
+        const matRaw = String(curr.Material || "").trim();
+        const mat = normKey(curr.Material);
+        if (!mat) continue;
+        if (lokFilterNorm && normKey(curr.Lokasi) !== lokFilterNorm) continue;
+        if (!sapByMaterial.has(mat)) {
+          sapByMaterial.set(mat, {
+            Material: matRaw,
+            Description: curr.Description || "",
+            SAPQty: 0
+          });
+        }
+        const entry = sapByMaterial.get(mat);
+        if (!entry.Description && curr.Description) entry.Description = curr.Description;
+        entry.SAPQty += parseNum(curr.Qty);
+      }
+
+      return Array.from(sapByMaterial.entries()).map(([matKey, item]) => {
+        const fisik = histByMaterial.get(matKey) || 0;
+        const sapQty = item.SAPQty;
+        const row = {
+          Material: item.Material,
+          Description: item.Description,
+          SAPQty: sapQty,
+          Fisik: fisik,
+          Diff: fisik - sapQty
+        };
+        row._searchText = buildSumSearchText(row);
+        return row;
+      });
+    }
+
+    function getFilteredSummaryRows() {
+      const q = (document.getElementById("qSum")?.value || "").trim().toLowerCase();
+      const res = [];
+      for (let i = 0; i < dataSum.length; i++) {
+        const x = dataSum[i];
+        if (sumOnlySelisih && parseNum(x.Diff) === 0) continue;
+        if (q && !(x._searchText || "").includes(q)) continue;
+        res.push(x);
+      }
+      return res;
+    }
+
+    function applySummaryFiltersNow(resetPage = false) {
+      clearTimeout(filterTimers.sum);
+      if (resetPage) pageState.sum.page = 1;
+      const selectedLokasi = document.getElementById("fLokasiSum")?.value || "";
+      dataSum = buildSummaryRows(selectedLokasi);
+      renderSum(getFilteredSummaryRows());
+    }
+
+    function applySummaryFilters(resetPage = false) {
+      clearTimeout(filterTimers.sum);
+      filterTimers.sum = setTimeout(() => applySummaryFiltersNow(resetPage), 150);
+    }
+
+    function toggleSumSelisih() {
+      sumOnlySelisih = !sumOnlySelisih;
+      pageState.sum.page = 1;
+      const btn = document.getElementById("btnSumSelisih");
+      if (btn) {
+        btn.classList.toggle("bg-rose-600", sumOnlySelisih);
+        btn.classList.toggle("text-white", sumOnlySelisih);
+        btn.classList.toggle("text-rose-600", !sumOnlySelisih);
+      }
+      renderSum(getFilteredSummaryRows());
+    }
+
+    function renderSum(arr) {
+      filteredSumCache = arr;
+      const meta = slicePage(arr, "sum");
+      const tbody = document.getElementById("bSum");
+      const info = document.getElementById("sumFooterInfo");
+      const pager = document.getElementById("pagerSum");
+
+      if (!meta.slice.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Tidak ada data summary.</td></tr>`;
+        if (info) info.textContent = "Menampilkan 0 data summary.";
+        if (pager) pager.innerHTML = "";
+        return;
+      }
+
+      const startIdx = (meta.page - 1) * (pageState.sum.size || meta.total);
+      tbody.innerHTML = meta.slice.map((x, idx) => {
+        const no = startIdx + idx + 1;
+        const sap = Number(x.SAPQty) || 0;
+        const fisik = Number(x.Fisik) || 0;
+        const diff = Number(x.Diff) || 0;
+        return `
+          <tr class="${diff !== 0 ? "bg-rose-50/40" : "hover:bg-slate-50"}">
+            <td class="p-2.5 text-slate-500 font-semibold">${no}</td>
+            <td class="p-2.5 font-bold whitespace-nowrap">${escapeHtml(x.Material)}</td>
+            <td class="p-2.5 min-w-[180px]">${escapeHtml(x.Description)}</td>
+            <td class="p-2.5 text-right font-bold">${sap}</td>
+            <td class="p-2.5 text-right text-sky-700 font-bold">${fisik}</td>
+            <td class="p-2.5 text-right font-extrabold ${diff < 0 ? "text-rose-600" : (diff > 0 ? "text-sky-700" : "text-emerald-600")}">${diff}</td>
+          </tr>`;
+      }).join("");
+
+      if (info) info.textContent = `Menampilkan ${meta.start}-${meta.end} dari ${meta.total} material.`;
+      if (pager) pager.innerHTML = renderPagerHTML("sum", meta);
+    }
+
+    function toggleAllHist(source) {
+      document.querySelectorAll("#bH .hist-check").forEach(cb => { cb.checked = source.checked; });
+    }
+
+    function applyFilterHist(resetPage = false) {
+      clearTimeout(filterTimers.hist);
+      if (resetPage) pageState.hist.page = 1;
+      const q = (document.getElementById("qH")?.value || "").trim().toLowerCase();
+      if (!q) { renderHist(dataHist); return; }
+      const res = [];
+      for (let i = 0; i < dataHist.length; i++) {
+        if ((dataHist[i]._searchText || "").includes(q)) res.push(dataHist[i]);
+      }
+      renderHist(res);
+    }
+
+    function filterHist(resetPage = false) {
+      clearTimeout(filterTimers.hist);
+      filterTimers.hist = setTimeout(() => applyFilterHist(resetPage), 150);
+    }
+
+    function renderHist(arr) {
+      filteredHistCache = arr;
+      const reversed = arr.slice().reverse();
+      const meta = slicePage(reversed, "hist");
+      const tbody = document.getElementById("bH");
+      const info = document.getElementById("histFooterInfo");
+      const pager = document.getElementById("pagerHist");
+
+      if (!meta.slice.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400">Belum ada riwayat input.</td></tr>`;
+        if (info) info.textContent = "Menampilkan 0 riwayat.";
+        if (pager) pager.innerHTML = "";
+        return;
+      }
+
+      tbody.innerHTML = meta.slice.map(x => `
+        <tr data-hist-row="${x.RowIndex}" class="hover:bg-slate-50">
+          <td class="p-2.5"><input type="checkbox" class="hist-check" value="${x.RowIndex}"></td>
+          <td class="p-2.5 text-slate-500">${x.RowIndex}</td>
+          <td class="p-2.5 whitespace-nowrap text-slate-500">${escapeHtml(formatDate(x.Timestamp))}</td>
+          <td class="p-2.5 font-bold">${escapeHtml(x.Material)}</td>
+          <td class="p-2.5">${escapeHtml(x.Description)}</td>
+          <td class="p-2.5 font-mono">${escapeHtml(x.Batch || "")}</td>
+          <td class="p-2.5">${escapeHtml(x.Lokasi || "")}</td>
+          <td class="p-2.5 text-right font-extrabold text-sky-800">${x.Qty}</td>
+          <td class="p-2.5 font-semibold">${escapeHtml(x.User)}</td>
+        </tr>`).join("");
+
+      if (info) info.textContent = `Menampilkan ${meta.start}-${meta.end} dari ${meta.total} riwayat.`;
+      if (pager) pager.innerHTML = renderPagerHTML("hist", meta);
+    }
+
+    async function deleteSelectedHist() {
+      const sel = Array.from(document.querySelectorAll(".hist-check:checked")).map(cb => parseInt(cb.value));
+      if (!sel.length) { showMsg("Pilih data dulu!", "#fd7e14", true); speakText("pilih data"); return; }
+
+      if (confirm(`Hapus ${sel.length} data?`)) {
+        dataHist = dataHist.filter(h => !sel.includes(parseInt(h.RowIndex)));
+        recalculateLocalData(dataStok);
+        applyFilterStok(false);
+        applyFilterHist(false);
+        populateSummaryLokasiFilter();
+        applySummaryFiltersNow(false);
+
+        try {
+          await Promise.all(sel.map(id =>
+            fetch(WEB_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "DELETE_HISTORY", rowNum: id })
+            })
+          ));
+          showMsg("Data terhapus!", "#059669");
+          speakText("Data terhapus");
+        } catch (err) {
+          showMsg("Gagal hapus di server, menyegarkan data...", "#dc2626", true);
+          await load(false);
+        }
+      }
+    }
+
+    // =========================================================================
+    // VOICE SEARCH (MIC)
+    // =========================================================================
+    let activeRecognition = null;
+
+    function startVoiceSearch() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showMsg("Browser tidak mendukung pencarian suara!", "#dc2626", true);
+        return;
+      }
+
+      if (activeRecognition) {
+        try { activeRecognition.stop(); } catch (_) {}
+        activeRecognition = null;
+      }
+
+      const btn = document.getElementById("btnVoiceSearch");
+      const rec = new SpeechRec();
+      activeRecognition = rec;
+      rec.lang = "id-ID";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      if (btn) btn.classList.add("animate-pulse", "!bg-rose-600");
+      showMsg("Silakan ucapkan Kode Material / Batch...", "#0284c7");
+
+      rec.onresult = (event) => {
+        const spoken = String(event.results?.[0]?.[0]?.transcript || "").trim().replace(/\s+/g, "");
+        if (spoken) {
+          const qInput = document.getElementById("qS");
+          qInput.value = spoken;
+          syncClearBtn("qS", "clearQS");
+          applyFilterStok(true);
+          showMsg("Pencarian suara: " + spoken, "#059669");
+        }
+      };
+
+      rec.onerror = (event) => {
+        const errCode = event?.error || "error";
+        if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+          showMsg("Mikrofon diblokir iframe/browser. Ketik manual atau buka di tab penuh.", "#dc2626", true);
+        } else {
+          showMsg("Gagal menangkap suara (" + errCode + ")", "#dc2626", true);
+        }
+      };
+
+      rec.onend = () => {
+        if (btn) btn.classList.remove("animate-pulse", "!bg-rose-600");
+        activeRecognition = null;
+      };
+
+      try {
+        rec.start();
+      } catch (e) {
+        if (btn) btn.classList.remove("animate-pulse", "!bg-rose-600");
+        showMsg("Tidak dapat memulai mikrofon!", "#dc2626", true);
+      }
+    }
+
+    // =========================================================================
+    // SCAN KAMERA + OCR (LIVE STREAM & AUTO FALLBACK FOTO KAMERA HP)
+    // =========================================================================
+    let videoStream = null, ocrWorkerSO = null, liveScanInterval = null, isProcessingFrame = false;
+    let liveCameraBlocked = false;
+
+    function isEmbeddedFrame() {
+      try {
+        return window.self !== window.top || window.location.hostname.includes("googleusercontent.com");
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function detectKeywordFromOcrText(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return "";
+
+      if (Array.isArray(dataStok) && dataStok.length > 0) {
+        const tokens = clean.split(/[\r\n\s:=/\\|,;]+/).map(t => t.trim()).filter(t => t.length >= 3);
+        for (const tok of tokens) {
+          const tLower = tok.toLowerCase();
+          for (let i = 0; i < dataStok.length; i++) {
+            const item = dataStok[i];
+            const mat = String(item.Material ?? "").trim();
+            const batch = String(item.Batch ?? "").trim();
+            if (mat && mat.toLowerCase() === tLower) return mat;
+            if (batch && batch.toLowerCase() === tLower) return batch;
+          }
+        }
+        for (const tok of tokens) {
+          const tLower = tok.toLowerCase();
+          for (let i = 0; i < dataStok.length; i++) {
+            const item = dataStok[i];
+            const mat = String(item.Material ?? "").trim();
+            const batch = String(item.Batch ?? "").trim();
+            if (mat && mat.toLowerCase().includes(tLower)) return mat;
+            if (batch && batch.toLowerCase().includes(tLower)) return batch;
+          }
+        }
+      }
+      const matchBatch = clean.match(/\b\d{6,}[A-Z\d]+\b/i);
+      if (matchBatch) return matchBatch[0].trim();
+      const matchCode = clean.match(/\b[A-Z]{2,6}\s*-\s*\d+\b/i);
+      if (matchCode) return matchCode[0].replace(/\s+/g, "").trim();
+      return "";
+    }
+
+    async function ensureOcrWorker() {
+      if (!ocrWorkerSO) {
+        ocrWorkerSO = await Tesseract.createWorker("eng");
+      }
+      return ocrWorkerSO;
+    }
+
+    function applyScannedKeyword(keywordSearch) {
+      speakText("Terdeteksi");
+      const qInput = document.getElementById("qS");
+      qInput.value = keywordSearch;
+      syncClearBtn("qS", "clearQS");
+      applyFilterStok(true);
+      stopCameraSO();
+      showMsg("Berhasil Filter: " + keywordSearch, "#059669");
+    }
+
+    function stopCameraStreamOnly() {
+      clearInterval(liveScanInterval);
+      liveScanInterval = null;
+      isProcessingFrame = false;
+      if (videoStream) {
+        videoStream.getTracks().forEach(track => track.stop());
+        videoStream = null;
+      }
+      const videoElement = document.getElementById("camera-preview");
+      if (videoElement) videoElement.srcObject = null;
+    }
+
+    function setCameraFallbackVisual(message, isError = false) {
+      const statusEl = document.getElementById("camera-status");
+      const videoEl = document.getElementById("camera-preview");
+      const snapEl = document.getElementById("camera-snapshot");
+      const laserEl = document.getElementById("cameraLaser");
+      const placeholderEl = document.getElementById("cameraPlaceholder");
+
+      if (videoEl) videoEl.classList.add("hidden");
+      if (laserEl) laserEl.classList.add("hidden");
+      if (snapEl) { snapEl.classList.add("hidden"); snapEl.src = ""; }
+      if (placeholderEl) {
+        placeholderEl.classList.remove("hidden");
+        placeholderEl.classList.add("flex");
+      }
+      if (statusEl) {
+        statusEl.style.color = isError ? "#dc2626" : "#0284c7";
+        statusEl.innerText = message;
+      }
+    }
+
+    function triggerCameraFallback() {
+      const inp = document.getElementById("cameraFallbackInput");
+      if (inp) {
+        inp.value = "";
+        inp.click();
+      }
+    }
+
+    function preprocessImageForOcr(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const maxDim = 1400;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.filter = "grayscale(100%) contrast(155%)";
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          resolve(canvas);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        };
+        img.src = url;
+      });
+    }
+
+    async function handleCameraFallbackPhoto(event) {
+      const file = event.target?.files?.[0];
+      if (!file) return;
+
+      stopCameraStreamOnly();
+
+      const statusEl = document.getElementById("camera-status");
+      const videoEl = document.getElementById("camera-preview");
+      const snapEl = document.getElementById("camera-snapshot");
+      const laserEl = document.getElementById("cameraLaser");
+      const placeholderEl = document.getElementById("cameraPlaceholder");
+
+      const previewUrl = URL.createObjectURL(file);
+      if (videoEl) videoEl.classList.add("hidden");
+      if (laserEl) laserEl.classList.add("hidden");
+      if (placeholderEl) {
+        placeholderEl.classList.add("hidden");
+        placeholderEl.classList.remove("flex");
+      }
+      if (snapEl) {
+        snapEl.src = previewUrl;
+        snapEl.classList.remove("hidden");
+      }
+
+      statusEl.style.color = "#0284c7";
+      statusEl.innerText = "Membaca teks label dari foto...";
+
+      try {
+        await ensureOcrWorker();
+        const processedSource = await preprocessImageForOcr(file);
+        const { data: { text } } = await ocrWorkerSO.recognize(processedSource);
+        const keywordSearch = detectKeywordFromOcrText(text);
+
+        if (keywordSearch) {
+          applyScannedKeyword(keywordSearch);
+        } else {
+          const fallbackToken = String(text || "")
+            .split(/[\r\n\s:=/\\|,;]+/)
+            .map(t => t.trim())
+            .find(t => t.length >= 4 && /[A-Z0-9]/i.test(t));
+
+          if (fallbackToken) {
+            applyScannedKeyword(fallbackToken);
+          } else {
+            statusEl.style.color = "#dc2626";
+            statusEl.innerText = "Kode Material/Batch tidak terbaca jelas. Coba foto lebih dekat & fokus.";
+          }
+        }
+      } catch (err) {
+        statusEl.style.color = "#dc2626";
+        statusEl.innerText = "Gagal memproses OCR foto: " + (err?.message || "Error");
+      } finally {
+        URL.revokeObjectURL(previewUrl);
+      }
+    }
+
+    function retryLiveCamera() {
+      liveCameraBlocked = false;
+      startLiveCameraStream(true);
+    }
+
+    async function startLiveCameraStream(forceTry = false) {
+      const statusEl = document.getElementById("camera-status");
+      const videoElement = document.getElementById("camera-preview");
+      const snapEl = document.getElementById("camera-snapshot");
+      const laserEl = document.getElementById("cameraLaser");
+      const placeholderEl = document.getElementById("cameraPlaceholder");
+      const directBtn = document.getElementById("openDirectWebAppBtn");
+
+      if (snapEl) { snapEl.classList.add("hidden"); snapEl.src = ""; }
+      if (placeholderEl) { placeholderEl.classList.add("hidden"); placeholderEl.classList.remove("flex"); }
+      if (videoElement) videoElement.classList.remove("hidden");
+      if (laserEl) laserEl.classList.remove("hidden");
+
+      if (directBtn) {
+        directBtn.href = WEB_URL;
+        directBtn.classList.toggle("hidden", !isEmbeddedFrame());
+      }
+
+      stopCameraStreamOnly();
+
+      if (liveCameraBlocked && !forceTry) {
+        setCameraFallbackVisual("Live kamera diblokir sandbox Apps Script. Klik 'Ambil Foto Label' untuk memotret.", true);
+        return;
+      }
+
+      statusEl.style.color = "#0284c7";
+      statusEl.innerText = "Mengaktifkan AI Pemindai Teks...";
+
+      try {
+        await ensureOcrWorker();
+      } catch (e) {
+        statusEl.style.color = "#dc2626";
+        statusEl.innerText = "Gagal memuat mesin OCR!";
+        return;
+      }
+
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        liveCameraBlocked = true;
+        setCameraFallbackVisual("Live kamera tidak didukung di konteks ini. Klik 'Ambil Foto Label'.", true);
+        return;
+      }
+
+      statusEl.innerText = "Membuka Sensor Kamera Utama...";
+
+      const constraintsList = [
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: "environment" }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let lastErr = null;
+      for (const constraints of constraintsList) {
+        try {
+          videoStream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!videoStream) {
+        const errName = lastErr?.name || "PermissionError";
+        if (errName === "NotAllowedError" || errName === "SecurityError") {
+          liveCameraBlocked = true;
+          const msg = isEmbeddedFrame()
+            ? "Live kamera diblokir iframe Apps Script. Klik 'Ambil Foto Label' untuk langsung memotret."
+            : "Izin kamera ditolak browser. Cek Izin Situs Chrome atau gunakan 'Ambil Foto Label'.";
+          setCameraFallbackVisual(msg, true);
+        } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+          setCameraFallbackVisual("Kamera sedang dipakai aplikasi lain. Tutup lalu klik 'Coba Live' atau 'Ambil Foto Label'.", true);
+        } else {
+          setCameraFallbackVisual(`Live kamera gagal (${errName}). Gunakan 'Ambil Foto Label'.`, true);
+        }
+        return;
+      }
+
+      videoElement.srcObject = videoStream;
+      try {
+        await videoElement.play();
+      } catch (_) {}
+
+      statusEl.style.color = "#059669";
+      statusEl.innerText = "Arahkan Kamera Tepat ke Kode Material / Batch Label";
+      isProcessingFrame = false;
+      clearInterval(liveScanInterval);
+      liveScanInterval = setInterval(processLiveFrame, 1500);
+    }
+
+    async function openCameraSO() {
+      if (typeof Tesseract === "undefined") {
+        showMsg("Library OCR belum termuat!", "#dc2626", true);
+        return;
+      }
+      if (!isLoaded) await load(true);
+      switchTab("opname");
+
+      const modal = document.getElementById("cameraModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+
+      await startLiveCameraStream(false);
+    }
+
+    async function processLiveFrame() {
+      if (!videoStream || !ocrWorkerSO || isProcessingFrame) return;
+      const video = document.getElementById("camera-preview");
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+
+      isProcessingFrame = true;
+      const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+      const sx = Math.floor(vw * 0.12), sy = Math.floor(vh * 0.25);
+      const sw = Math.floor(vw * 0.76), sh = Math.floor(vh * 0.50);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = sw; canvas.height = sh;
+      canvas.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      try {
+        const { data: { text } } = await ocrWorkerSO.recognize(canvas);
+        const keywordSearch = detectKeywordFromOcrText(text);
+        if (keywordSearch !== "") {
+          applyScannedKeyword(keywordSearch);
+        }
+      } catch (err) {
+      } finally {
+        isProcessingFrame = false;
+      }
+    }
+
+    function stopCameraSO() {
+      stopCameraStreamOnly();
+      const snapEl = document.getElementById("camera-snapshot");
+      if (snapEl) { snapEl.classList.add("hidden"); snapEl.src = ""; }
+      const modal = document.getElementById("cameraModal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+    }
+
+    function downloadMasterTemplate() {
+      if (!isAdminUser()) { showMsg("Akses template khusus Admin!", "#dc2626", true); return; }
+      const templateRows = [{ Material: "10000123", Description: "CONTOH NAMA MATERIAL", Um: "KG", Batch: "BATCH001", Lokasi: "WH-01", Qty: 0 }];
+      const ws = XLSX.utils.json_to_sheet(templateRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Template_Master");
+      XLSX.writeFile(wb, "Template_Master_SAP.xlsx");
+    }
+
+    function handleUploadMaster(event) {
+      if (!isAdminUser()) { showMsg("Akses upload khusus Admin!", "#dc2626", true); event.target.value = ""; return; }
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: "array" });
+          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+          const jsonData = rawJson.map(row => {
+            const cleanRow = {};
+            Object.keys(row).forEach(k => {
+              const key = String(k || "").trim();
+              if (!isInvalidColKey(key)) cleanRow[key] = row[k];
+            });
+            return cleanRow;
+          }).filter(r => Object.values(r).some(v => v !== ""));
+
+          if (!jsonData.length || !("Material" in jsonData[0]) || !("Description" in jsonData[0])) {
+            showMsg("Format salah! Pastikan ada kolom 'Material' & 'Description'.", "#dc2626", true);
+            return;
+          }
+
+          const modeReplace = confirm(`Ditemukan ${jsonData.length} baris.\nOK = REPLACE (Timpa Master)\nCancel = APPEND (Tambah ke bawah)`);
+          showLoader(true);
+          const resp = await fetch(WEB_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "UPLOAD_MASTER", mode: modeReplace ? "REPLACE" : "APPEND", user: userNow, data: jsonData })
+          });
+          const res = JSON.parse(await resp.text());
+          if (res.status === "error") showMsg("Gagal: " + res.message, "#dc2626", true);
+          else {
+            showMsg(`Berhasil upload ${jsonData.length} data Master!`, "#059669");
+            await load(true);
+          }
+        } catch (err) {
+          showMsg("Gagal membaca file Excel!", "#dc2626", true);
+        } finally {
+          showLoader(false);
+          event.target.value = "";
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    async function deleteAllMasterSAP() {
+      if (!isAdminUser()) return;
+      if (!confirm("Hapus semua data Master List?")) return;
+      showLoader(true);
+      try {
+        await fetch(WEB_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "DELETE_ALL_MASTER", user: userNow })
+        });
+        dataStok = [];
+        stokByRowMap.clear(); stokByMatMap.clear();
+        updateProgressAndKpi();
+        renderStok([]);
+        showMsg("Semua data Master SAP berhasil dihapus!", "#059669");
+      } finally { showLoader(false); }
+    }
+
+    async function purgeAllListAndHistoryOneClick() {
+      if (!isAdminUser()) return;
+      if (!confirm("Hapus SEMUA data Master List & Riwayat?")) return;
+      showLoader(true);
+      try {
+        const headersPost = { "Content-Type": "text/plain;charset=utf-8" };
+        await fetch(WEB_URL, { method: "POST", headers: headersPost, body: JSON.stringify({ action: "DELETE_ALL_MASTER", includeHistory: true, user: userNow }) });
+        await fetch(WEB_URL, { method: "POST", headers: headersPost, body: JSON.stringify({ action: "DELETE_ALL_HISTORY", user: userNow }) });
+        dataStok = []; dataHist = []; dataSum = [];
+        stokByRowMap.clear(); stokByMatMap.clear();
+        updateProgressAndKpi();
+        renderStok([]); renderHist([]); renderSum([]);
+        showMsg("Semua data List & History berhasil dihapus!", "#059669");
+      } finally { showLoader(false); }
+    }
+
+    function dlExcel() {
+      if (!dataStok.length) { showMsg("Data kosong!", "#dc2626"); return; }
+      const exportRows = dataStok.map(item => ({
+        Row: item._row,
+        Mat: item.Material ?? "",
+        Um: item.Um ?? "",
+        Lokasi: item.Lokasi ?? "",
+        User: item.User ?? "",
+        Desc: item.Description ?? "",
+        Fisik: parseNum(item.Fisik),
+        Diff: parseNum(item.Selisih),
+        Batch: item.Batch ?? "",
+        SAPQty: parseNum(item.Qty),
+        Aksi: isRowLocked(item) ? "OK" : "Belum"
+      }));
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Stock_Opname");
+      XLSX.writeFile(wb, "Data_Stockopname.xlsx");
+    }
+
+    function drExcel() {
+      if (!dataHist.length) { showMsg("Data kosong!", "#dc2626"); return; }
+      const exportHist = dataHist.map(({ _searchText, ...rest }) => rest);
+      const ws = XLSX.utils.json_to_sheet(exportHist);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Riwayat");
+      XLSX.writeFile(wb, "Hasil_Fisik.xlsx");
+    }
+
+    function dsExcel() {
+      const rows = getFilteredSummaryRows();
+      if (!rows.length) { showMsg("Data Summary kosong!", "#dc2626"); return; }
+      const ws = XLSX.utils.json_to_sheet(rows.map((x, idx) => ({
+        No: idx + 1,
+        Material: x.Material,
+        Description: x.Description,
+        SAPQty: Number(x.SAPQty) || 0,
+        Fisik: Number(x.Fisik) || 0,
+        Diff: Number(x.Diff) || 0
+      })));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Summary");
+      XLSX.writeFile(wb, "Summary_Rekonsiliasi.xlsx");
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      if (isAuthBooted) return;
+      isAuthBooted = true;
+
+      voiceEnabled = localStorage.getItem(VOICE_KEY) !== "0";
+      updateVoiceIcon();
+      updatePrivilegedButtons();
+
+      const { u: savedUser, sid: savedSid, role: savedRole } = getStoredSession();
+      const savedTab = getStoredTab();
+
+      if (savedUser && savedSid) {
+        applyLoggedInUser(savedUser, savedSid, savedRole, false, savedTab);
+        loadUsersFromSheet(false);
+      } else {
+        await loadUsersFromSheet(false);
+      }
+    });
+  </script>
 </body>
 </html>
